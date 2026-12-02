@@ -1,7 +1,7 @@
 # secrets: never commit
 .env
 # local data and environments
-data/
+/data/
 *.duckdb
 .venv/
 __pycache__/
@@ -12,3 +12,12 @@ __pycache__/
 
 # generated reports (source and PDFs stay local)
 reports/
+
+# live forecasts live on the `forecasts` branch (written by the live-forecast workflow)
+forecasts/
+
+# results page: fonts, favicon, and glyph scripts belong to kushalvajrala.com (see site/README.md)
+site/public/
+
+# assistant settings: local only
+CLAUDE.md

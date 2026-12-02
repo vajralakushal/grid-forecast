@@ -1,0 +1,82 @@
+---
+// Copied from kushalvajrala.com (src/layouts/Site.astro) so this page previews in the
+// site's own shell. Nav links are absolute here; inside the site they become relative.
+import '../styles/global.css'
+
+interface Props {
+  title?: string
+  description?: string
+}
+const { title, description } = Astro.props
+const home = 'https://kushalvajrala.com'
+const pageTitle = title ? `${title} - Kushal Vajrala` : 'Kushal Vajrala'
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script is:inline>
+      if (localStorage.getItem('night') === '1')
+        document.documentElement.classList.add('night')
+    </script>
+    <script is:inline src="/glyph/glyphgrid.js"></script>
+  </head>
+  <body>
+    <div class="col">
+      <nav class="nav">
+        <a class="site" href={home}>Kushal Vajrala</a>
+        <span class="links">
+          <a href={`${home}/writing`}>Writing</a>
+          <a href={`${home}/now`}>Now</a>
+          <a href={`${home}/about`}>About</a>
+          <a href={`${home}/#reach`}>Contact</a>
+          <a href={`${home}/resume.pdf`} style="color:var(--ink)">Resume ↗</a>
+          <button class="night-toggle" id="nightBtn">Night</button>
+        </span>
+      </nav>
+    </div>
+
+    <main><slot /></main>
+
+    <footer>
+      <div class="seal">
+        <button id="sealBtn" aria-label="return to the top" title="to the top"
+          style="border:0;background:none;padding:0;cursor:pointer">
+          <canvas id="sealVajra" style="width:112px;height:56px" aria-hidden="true"></canvas>
+        </button>
+      </div>
+      <div class="col" style="max-width:860px">
+        <div class="foot-line">
+          <span>© {new Date().getFullYear()} Kushal Vajrala</span>
+          <span><a href="https://github.com/vajralakushal/grid-forecast">Source on GitHub</a></span>
+        </div>
+      </div>
+    </footer>
+
+    <script is:inline src="/glyph/scenes/vajra.js"></script>
+    <script is:inline>
+      ;(function () {
+        const seal = document.getElementById('sealVajra')
+        if (seal && window.GlyphScenes && GlyphScenes.vajra)
+          GlyphGrid.runScene(GlyphGrid.createGrid(seal, { fontSize: 5, cellW: 3, cellH: 6 }), GlyphScenes.vajra)
+        const nb = document.getElementById('nightBtn')
+        function setNight(on) {
+          document.documentElement.classList.toggle('night', on)
+          localStorage.setItem('night', on ? '1' : '0')
+          nb.textContent = on ? 'Day' : 'Night'
+        }
+        setNight(document.documentElement.classList.contains('night'))
+        nb.addEventListener('click', () => setNight(!document.documentElement.classList.contains('night')))
+        document.getElementById('sealBtn').addEventListener('click', () => {
+          const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+          window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })
+        })
+      })()
+    </script>
+  </body>
+</html>

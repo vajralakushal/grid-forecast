@@ -14,6 +14,12 @@ forecast - what the weather forecast said 1 and 2 days ahead (Previous Runs API)
 Writes data/raw/weather/<kind>/<subregion>_<year>.parquet (UTC timestamps).
 
 Run:  uv run python -m gridfc.fetch_weather
+      uv run python -m gridfc.fetch_weather --only forecast --live   # adds tomorrow
+
+--live extends the forecast download two days into the future. For a future hour,
+previous_day2 is the value from the model run made 2 days before that hour, which
+for tomorrow means yesterday's run: available today and the same definition the
+backtests use.
 """
 import argparse
 import datetime as dt
@@ -89,6 +95,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", choices=list(KINDS))
     ap.add_argument("--refresh-all", action="store_true")
+    ap.add_argument("--live", action="store_true",
+                    help="forecast kind: fetch through 2 days from now (for gridfc.live)")
     args = ap.parse_args()
     today = dt.datetime.now(dt.timezone.utc).date()
 
@@ -98,6 +106,8 @@ def main():
         out_dir = RAW_DIR / "weather" / kind
         out_dir.mkdir(parents=True, exist_ok=True)
         last_day = today - dt.timedelta(days=cfg["lag_days"])
+        if args.live and kind == "forecast":
+            last_day = today + dt.timedelta(days=2)
         for subba, (city, lat, lon) in WEATHER_POINTS.items():
             for year in range(cfg["start"].year, last_day.year + 1):
                 path = out_dir / f"{subba}_{year}.parquet"

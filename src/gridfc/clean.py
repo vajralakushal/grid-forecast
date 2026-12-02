@@ -49,8 +49,13 @@ def screen(s: pd.Series, cap: float) -> tuple[pd.Series, pd.Series]:
     spike = (x / med - 1).abs() > SPIKE_TOL
     flag[spike] = "spike"
     x = x.mask(spike)
-    filled = x.interpolate(limit=MAX_FILL, limit_area="inside")
-    was_filled = x.isna() & filled.notna()
+    # fill whole gaps of MAX_FILL hours or less; interpolate(limit=...) alone would also
+    # fill the first hours of a longer gap, using values from after the gap
+    gap = x.isna()
+    run_id = (gap != gap.shift()).cumsum()
+    run_len = gap.groupby(run_id).transform("size")
+    filled = x.interpolate(limit_area="inside").where(~gap | (run_len <= MAX_FILL))
+    was_filled = gap & filled.notna()
     flag[was_filled] = flag[was_filled] + "+filled"  # keep the reason, e.g. "overflow+filled"
     return filled, flag
 

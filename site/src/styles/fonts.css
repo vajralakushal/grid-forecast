@@ -1,0 +1,4 @@
+/* Literata is a variable font: one file covers every weight from 200 to 900. */
+@font-face{font-family:'Literata';font-style:normal;font-weight:200 900;src:url('/fonts/literata-var.woff2') format('woff2');font-display:swap;}
+@font-face{font-family:'Literata';font-style:italic;font-weight:200 900;src:url('/fonts/literata-var-i.woff2') format('woff2');font-display:swap;}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:400;src:url('/fonts/jetbrainsmono-400.woff2') format('woff2');font-display:swap;}

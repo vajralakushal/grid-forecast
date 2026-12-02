@@ -7,6 +7,10 @@ from ..harness import QCOLS, QUANTILES, TZ_PJM
 from .gbm import TEMP
 from .linear import APP, BASE_C
 
+# Prophet logs an error on import when plotly (optional, for interactive plots) is
+# missing. Nothing here plots with Prophet, so the message is noise.
+logging.getLogger("prophet.plot").setLevel(logging.CRITICAL)
+
 
 def prophet_frame(X: pd.DataFrame) -> pd.DataFrame:
     local = X.index.tz_convert(TZ_PJM).tz_localize(None)

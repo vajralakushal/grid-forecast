@@ -1,0 +1,180 @@
+---
+// Ink-only line chart, drawn as SVG at build time.
+// The site's night mode inverts the whole page, so series differ by weight and dash,
+// never by hue, and each line is labeled at its right end. A small script adds a
+// hover rule with every series' value at that point.
+export interface Series {
+  key: string
+  label: string
+  values: (number | null)[]
+  style: 'actual' | 'solid' | 'dash' | 'dot'
+}
+interface Props {
+  x: number[]
+  series: Series[]
+  xTicks: { at: number, label: string }[]
+  hoverLabels: string[] // one per x, shown in the tooltip
+  yLabel: string
+  unit: string // tooltip unit, e.g. "GW" or "%"
+  decimals?: number
+  yMin?: number
+  height?: number
+  caption?: string
+  endLabels?: boolean // label each line at its right end (off when lines end close together)
+}
+const { x, series, xTicks, hoverLabels, yLabel, unit, decimals = 1, height = 280, caption, endLabels = true } = Astro.props
+
+const W = 680
+const H = height
+const m = { top: 14, right: endLabels ? 132 : 16, bottom: 34, left: 48 }
+const iw = W - m.left - m.right
+const ih = H - m.top - m.bottom
+
+const all = series.flatMap(s => s.values).filter((v): v is number => v != null)
+let lo = Astro.props.yMin ?? Math.min(...all)
+let hi = Math.max(...all)
+function niceStep(span: number, n = 5) {
+  const raw = span / n
+  const p = 10 ** Math.floor(Math.log10(raw))
+  const f = raw / p
+  return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p
+}
+const step = niceStep(hi - lo)
+lo = Math.floor(lo / step) * step
+hi = Math.ceil(hi / step) * step
+const yTicks: number[] = []
+for (let v = lo; v <= hi + step / 2; v += step) yTicks.push(+v.toFixed(6))
+
+const x0 = x[0]
+const x1 = x[x.length - 1]
+const sx = (v: number) => m.left + ((v - x0) / (x1 - x0)) * iw
+const sy = (v: number) => m.top + ih - ((v - lo) / (hi - lo)) * ih
+
+function path(vals: (number | null)[]) {
+  let d = ''
+  let pen = false
+  vals.forEach((v, i) => {
+    if (v == null) {
+      pen = false
+      return
+    }
+    d += `${pen ? 'L' : 'M'}${sx(x[i]).toFixed(1)},${sy(v).toFixed(1)}`
+    pen = true
+  })
+  return d
+}
+
+const STYLE = {
+  actual: { stroke: 'var(--ink)', width: 2.4, dash: '' },
+  solid: { stroke: 'var(--ink)', width: 1.2, dash: '' },
+  dash: { stroke: 'var(--ink)', width: 1.5, dash: '6 3' },
+  dot: { stroke: 'var(--quiet)', width: 1.4, dash: '1.5 3' },
+}
+
+// right-end labels, nudged apart so they never overlap
+const ends = series.map((s) => {
+  let i = s.values.length - 1
+  while (i > 0 && s.values[i] == null) i--
+  return { key: s.key, label: s.label, y: sy(s.values[i] ?? lo) }
+}).sort((a, b) => a.y - b.y)
+for (let k = 1; k < ends.length; k++) {
+  if (ends[k].y - ends[k - 1].y < 13)
+    ends[k].y = ends[k - 1].y + 13
+}
+
+const data = JSON.stringify({ x: x.map(sx), labels: hoverLabels, unit, decimals,
+  series: series.map(s => ({ label: s.label, values: s.values })) })
+const id = `ch${Math.abs([...JSON.stringify(series.map(s => s.key)) + yLabel].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7))}`
+---
+
+<figure class="chart" id={id} data-chart={data}>
+  <div class="legend">
+    {series.map((s) => {
+      const st = STYLE[s.style]
+      return (
+        <span><svg width="28" height="10" aria-hidden="true"><line x1="1" x2="27" y1="5" y2="5" stroke={st.stroke}
+          stroke-width={st.width} stroke-dasharray={st.dash} stroke-linecap="round" /></svg>{s.label}</span>
+      )
+    })}
+  </div>
+  <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={caption ?? yLabel}>
+    {yTicks.map(v => (
+      <g>
+        <line x1={m.left} x2={m.left + iw} y1={sy(v)} y2={sy(v)} class="grid" />
+        <text x={m.left - 8} y={sy(v) + 4} text-anchor="end" class="tick">{v}</text>
+      </g>
+    ))}
+    {xTicks.map(t => (
+      <text x={sx(t.at)} y={m.top + ih + 20} text-anchor="middle" class="tick">{t.label}</text>
+    ))}
+    <text x={14} y={m.top + ih / 2} class="axis" transform={`rotate(-90 14 ${m.top + ih / 2})`} text-anchor="middle">{yLabel}</text>
+    {series.map((s) => {
+      const st = STYLE[s.style]
+      return <path d={path(s.values)} fill="none" stroke={st.stroke} stroke-width={st.width}
+        stroke-dasharray={st.dash} stroke-linejoin="round" stroke-linecap="round" />
+    })}
+    {endLabels && ends.map(e => (
+      <text x={m.left + iw + 8} y={e.y + 4} class="end">{e.label}</text>
+    ))}
+    <line class="rule" x1="0" x2="0" y1={m.top} y2={m.top + ih} visibility="hidden" />
+    <rect class="hit" x={m.left} y={m.top} width={iw} height={ih} fill="transparent" />
+  </svg>
+  <div class="tip" hidden></div>
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+  .chart{position:relative;margin:1.8em 0}
+  svg{width:100%;height:auto;display:block;overflow:visible}
+  .legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13.5px;color:var(--ink);margin-bottom:8px}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .legend svg{width:28px;display:inline}
+  .grid{stroke:var(--tint);stroke-width:1}
+  .tick{font-size:12px;fill:var(--quiet);font-variant-numeric:tabular-nums}
+  .axis{font-size:12.5px;fill:var(--quiet)}
+  .end{font-size:12.5px;fill:var(--ink)}
+  .rule{stroke:var(--quiet);stroke-width:1}
+  figcaption{font-size:14px;color:var(--quiet);margin-top:8px;line-height:1.55}
+  .tip{position:absolute;top:0;pointer-events:none;background:var(--paper);
+    border:1px solid var(--ink);padding:6px 10px;font-size:13px;line-height:1.5;
+    white-space:nowrap;font-variant-numeric:tabular-nums}
+  .tip :global(b){font-weight:500}
+</style>
+
+<script is:inline define:vars={{ id }}>
+  ;(function () {
+    const fig = document.getElementById(id)
+    const d = JSON.parse(fig.dataset.chart)
+    const svg = fig.querySelector('svg')
+    const rule = fig.querySelector('.rule')
+    const tip = fig.querySelector('.tip')
+    const hit = fig.querySelector('.hit')
+    function show(ev) {
+      const pt = svg.createSVGPoint()
+      pt.x = ev.clientX
+      pt.y = ev.clientY
+      const p = pt.matrixTransform(svg.getScreenCTM().inverse())
+      let i = 0
+      for (let k = 1; k < d.x.length; k++) {
+        if (Math.abs(d.x[k] - p.x) < Math.abs(d.x[i] - p.x)) i = k
+      }
+      rule.setAttribute('x1', d.x[i])
+      rule.setAttribute('x2', d.x[i])
+      rule.setAttribute('visibility', 'visible')
+      const rows = d.series.map(s => s.values[i] == null ? ''
+        : `${s.label}: ${s.values[i].toFixed(d.decimals)} ${d.unit}<br>`).join('')
+      tip.innerHTML = `<b>${d.labels[i]}</b><br>${rows}`
+      tip.hidden = false
+      const scale = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width
+      const left = d.x[i] * scale
+      const w = tip.offsetWidth
+      tip.style.left = `${left + 12 + w > fig.clientWidth ? left - w - 12 : left + 12}px`
+    }
+    function hide() {
+      tip.hidden = true
+      rule.setAttribute('visibility', 'hidden')
+    }
+    hit.addEventListener('mousemove', show)
+    hit.addEventListener('mouseleave', hide)
+  })()
+</script>

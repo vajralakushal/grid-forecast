@@ -141,3 +141,89 @@ def spa_test(gain: pd.DataFrame, block: float = 7, reps: int = 5000, seed: int =
         t_boot = np.maximum(z.max(axis=1), 0)
         out[f"p_{name}"] = float((t_boot >= t_obs).mean())
     return out
+
+
+# ---------------------------------------------------------------- high-load-day alerts
+def daily_peaks(df: pd.DataFrame, tz: str) -> pd.DataFrame:
+    """Actual and forecast daily peak (MWh) per local day; one row per issue."""
+    d = df[df["y"].notna() & df["mean"].notna()]
+    day = pd.DatetimeIndex(d["target_time"]).tz_convert(tz).tz_localize(None).normalize()
+    return d.groupby(day).agg(actual=("y", "max"), forecast=("mean", "max"))
+
+
+def high_load_threshold(demand: pd.Series, tz: str, q: float = 0.9, window: int = 365,
+                        gap_days: int = 2, min_days: int = 300) -> pd.Series:
+    """Alert threshold for each local day D: the q-quantile of daily peaks over the
+    `window` days ending `gap_days` before D.
+
+    At the 10:00 issue on D-1, demand is visible to 08:00 on D-1, so the last complete
+    day is D-2 (gap_days=2). The threshold never uses the day being forecast, and it
+    rises with load growth instead of being fixed by the test period.
+    """
+    s = demand.dropna()
+    lt = pd.DatetimeIndex(s.index).tz_convert(tz)
+    day = lt.tz_localize(None).normalize()
+    hours = s.groupby(day).size()
+    peaks = s.groupby(day).max()[hours >= 23]  # 23 h on the spring DST day
+    peaks = peaks.reindex(pd.date_range(peaks.index.min(), peaks.index.max(), freq="D"))
+    thr = peaks.rolling(window, min_periods=min_days).quantile(q)
+    return thr.shift(gap_days)
+
+
+def roc_curve_points(y_true, score) -> tuple[np.ndarray, np.ndarray]:
+    """False- and true-positive rates for every cutoff on `score` (ties kept together)."""
+    y, s = np.asarray(y_true, bool), np.asarray(score, float)
+    order = np.argsort(-s, kind="mergesort")
+    y, s = y[order], s[order]
+    last = np.r_[np.diff(s) != 0, True]  # end of each run of tied scores
+    tp, fp = np.cumsum(y)[last], np.cumsum(~y)[last]
+    return np.r_[0, fp / (~y).sum()], np.r_[0, tp / y.sum()]
+
+
+def roc_auc(y_true, score) -> float:
+    """Area under the ROC curve: the chance a random positive day outscores a random
+    negative day (Mann-Whitney U; ties count half)."""
+    y, s = np.asarray(y_true, bool), np.asarray(score, float)
+    ranks = pd.Series(s).rank().values
+    n1, n0 = y.sum(), (~y).sum()
+    return float((ranks[y].sum() - n1 * (n1 + 1) / 2) / (n1 * n0))
+
+
+def average_precision(y_true, score) -> float:
+    """Area under the precision-recall curve (step-wise, as in scikit-learn). Unlike ROC
+    AUC it ignores the many easy negative days, so it is the stricter score when
+    positives are rare."""
+    y, s = np.asarray(y_true, bool), np.asarray(score, float)
+    order = np.argsort(-s, kind="mergesort")
+    y, s = y[order], s[order]
+    last = np.r_[np.diff(s) != 0, True]
+    tp, n = np.cumsum(y)[last], np.arange(1, len(y) + 1)[last]
+    recall, precision = tp / y.sum(), tp / n
+    return float(np.sum(np.diff(np.r_[0, recall]) * precision))
+
+
+def confusion(y_true, y_pred) -> dict:
+    """Confusion-matrix counts plus the rates that matter for an alert."""
+    y, p = np.asarray(y_true, bool), np.asarray(y_pred, bool)
+    tp, fp = int((y & p).sum()), int((~y & p).sum())
+    fn, tn = int((y & ~p).sum()), int((~y & ~p).sum())
+    return {"TP": tp, "FP": fp, "FN": fn, "TN": tn,
+            "recall": tp / max(tp + fn, 1), "precision": tp / max(tp + fp, 1),
+            "false_alarm_rate": fp / max(fp + tn, 1)}
+
+
+def auc_diff_ci(y_true, score_a, score_b, block: int = 7, reps: int = 5000, seed: int = 0,
+                level: float = 0.95) -> tuple[float, float]:
+    """Moving-block bootstrap interval for AUC(a) - AUC(b) on the same days.
+
+    Days are resampled in runs of `block` so heat waves and cold spells (runs of
+    positive days) stay together.
+    """
+    y, a, b = (np.asarray(v) for v in (y_true, score_a, score_b))
+    n = len(y)
+    rng = np.random.default_rng(seed)
+    starts = rng.integers(0, n - block + 1, size=(reps, int(np.ceil(n / block))))
+    idx = (starts[:, :, None] + np.arange(block)).reshape(reps, -1)[:, :n]
+    diffs = [roc_auc(y[i], a[i]) - roc_auc(y[i], b[i]) for i in idx if 0 < y[i].sum() < n]
+    al = (1 - level) / 2
+    return float(np.quantile(diffs, al)), float(np.quantile(diffs, 1 - al))

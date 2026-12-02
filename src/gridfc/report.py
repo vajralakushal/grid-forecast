@@ -17,6 +17,8 @@ def main():
     args = ap.parse_args()
 
     res = pd.concat([pd.read_parquet(p) for p in sorted(OUT.glob("*.parquet"))])
+    # backtests saved before the Dec 2 DST fix forecast one day twice
+    res = res.drop_duplicates(["model", "issue_time", "target_time"])
     # compare only hours every model forecast (fair comparison)
     ok = res.dropna(subset=["y", "mean"])
     keys = ok.groupby(["issue_time", "target_time"])["model"].nunique()

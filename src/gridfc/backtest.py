@@ -5,12 +5,16 @@
   uv run python -m gridfc.backtest --model linear --no-benchmark   # parallel runs
 
 Each model writes data/backtests/<name>.parquet, so models can run in parallel
-(separate terminals or machines) and be compared later with gridfc.report.
+(separate terminals or machines) and be compared later with gridfc.report. Each run
+also writes <name>.meta.json and appends to runs.jsonl (see provenance.py), so the
+reports can flag results made with older code or data.
 """
 import argparse
+import time
 
 from .harness import OUT, load_frame, operator_benchmark, run_backtest
 from .models import REGISTRY
+from .provenance import record
 
 
 def main():
@@ -27,17 +31,21 @@ def main():
     end = min(args.end, str(frame.index[-1].date()))
 
     if not args.no_benchmark:
-        operator_benchmark(frame, args.start, end).to_parquet(OUT / "pjm_operator.parquet",
-                                                              index=False)
-        operator_benchmark(frame, args.start, end, column="operator_fcst",
-                           name="pjm_operator_as_published").to_parquet(
-            OUT / "pjm_operator_as_published.parquet", index=False)
+        for name, column in [("pjm_operator", "operator_fcst_aligned"),
+                             ("pjm_operator_as_published", "operator_fcst")]:
+            t0 = time.time()
+            res = operator_benchmark(frame, args.start, end, column=column, name=name)
+            res.to_parquet(OUT / f"{name}.parquet", index=False)
+            record(name, None, frame, args.start, end, len(res), time.time() - t0)
 
     names = list(REGISTRY) if args.model == "all" else [args.model]
     for name in names:
         print(f"backtesting {name} ...", flush=True)
-        res = run_backtest(REGISTRY[name](), frame, args.start, end)
+        model = REGISTRY[name]()
+        t0 = time.time()
+        res = run_backtest(model, frame, args.start, end)
         res.to_parquet(OUT / f"{name}.parquet", index=False)
+        record(name, model, frame, args.start, end, len(res), time.time() - t0)
         print(f"  wrote {len(res):,} rows")
 
 

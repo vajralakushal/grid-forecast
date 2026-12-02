@@ -105,3 +105,29 @@ def test_holiday_types():
     assert by_day.loc["12-10"].tolist() == [0, 0, 0]
     idx = pd.date_range("2026-02-16", periods=24, freq="h", tz=harness.TZ_PJM).tz_convert("UTC")
     assert (harness.calendar_features(idx)["cal_hol_minor"] == 1).all()  # Presidents' Day
+
+
+def test_dst_days_get_one_issue_each_and_the_right_hours():
+    """Spring forward (Mar 9, 2025) has 23 hours, fall back (Nov 2, 2025) has 25, and
+    every target day gets exactly one issue at 10:00 Eastern the day before."""
+    issues = harness.issue_times("2025-03-08", "2025-03-11")
+    local = [i.tz_convert(harness.TZ_PJM) for i in issues]
+    assert [str(t.date()) for t in local] == ["2025-03-07", "2025-03-08", "2025-03-09", "2025-03-10"]
+    assert all(t.hour == 10 for t in local)
+    for day, n in [("2025-03-09", 23), ("2025-03-10", 24), ("2025-11-02", 25)]:
+        t = harness.target_hours(harness.issue_times(day, day)[0]).tz_convert(harness.TZ_PJM)
+        assert len(t) == n and t.min().hour == 0 and t.max().hour == 23
+        assert {str(x.date()) for x in t} == {day}
+
+
+def test_screen_fills_short_gaps_only():
+    """A 2-hour gap is filled; a 5-hour gap is left entirely empty (no partial fill
+    using values from after the gap)."""
+    from gridfc.clean import screen
+    idx = pd.date_range("2025-01-01", periods=20, freq="h", tz="UTC")
+    s = pd.Series(np.linspace(100, 119, 20), index=idx)
+    s.iloc[3:5] = np.nan
+    s.iloc[10:15] = np.nan
+    out, flag = screen(s, cap=1e9)
+    assert out.iloc[3:5].notna().all() and out.iloc[10:15].isna().all()
+    assert (flag.iloc[3:5] == "missing+filled").all() and (flag.iloc[10:15] == "missing").all()

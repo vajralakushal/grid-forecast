@@ -1,0 +1,72 @@
+# Makes tomorrow's forecast every morning before PJM's 10:00 Eastern issue time and
+# commits it to the `forecasts` branch, so each forecast is timestamped before the
+# actual load exists. Also scores past days once EIA publishes their actual load.
+#
+# Needs one repository secret: EIA_API_KEY (Settings > Secrets and variables > Actions).
+# Raw downloads are cached between runs, so only the current year is re-downloaded.
+name: live-forecast
+
+on:
+  schedule:
+    - cron: "5 13 * * *"   # 13:05 UTC = 8:05 am EST / 9:05 am EDT
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: live-forecast
+  cancel-in-progress: false
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90       # the first run downloads everything; later runs use the cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked
+
+      - name: Restore raw data
+        uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: raw-${{ github.run_id }}
+          restore-keys: raw-
+
+      - name: Download demand and weather
+        env:
+          EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
+        run: |
+          uv run python -m gridfc.fetch_eia --only pjm_region
+          # subregions only set the weather weights (long-run medians): download once
+          [ -d data/raw/eia930/pjm_subba ] || uv run python -m gridfc.fetch_eia --only pjm_subba
+          uv run python -m gridfc.fetch_weather                       # fills any missing years
+          uv run python -m gridfc.fetch_weather --only forecast --live # adds tomorrow
+          uv run python -m gridfc.clean
+
+      - name: Check out the forecasts branch
+        run: |
+          git fetch origin forecasts && git worktree add out origin/forecasts \
+            || { git worktree add --detach out && git -C out switch --orphan forecasts; }
+          mkdir -p forecasts && cp -r out/forecasts/. forecasts/ 2>/dev/null || true
+
+      - name: Forecast tomorrow and score past days
+        run: |
+          uv run python -m gridfc.live forecast --models lgbm linear weekly_naive || \
+            echo "forecast skipped (see message above)"
+          uv run python -m gridfc.live score
+
+      - name: Commit
+        run: |
+          mkdir -p out/forecasts && cp -r forecasts/. out/forecasts/
+          cd out
+          git config user.name "github-actions[bot]"
+          git config user.email "41898+github-actions[bot]@users.noreply.github.com"
+          git add forecasts
+          git diff --cached --quiet && { echo "nothing new"; exit 0; }
+          git commit -m "Forecast for $(date -u -d tomorrow +%Y-%m-%d), scores updated"
+          git push origin HEAD:forecasts

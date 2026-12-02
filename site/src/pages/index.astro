@@ -1,0 +1,220 @@
+---
+// Results page for grid-forecast. Every number comes from src/data/results.json,
+// written by scripts/site_data.py from the saved backtests.
+import LineChart from '../components/LineChart.astro'
+import Site from '../layouts/Site.astro'
+import R from '../data/results.json'
+
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const fmtDate = (s: string) => new Date(`${s}T12:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+const ov = Object.fromEntries(R.overall.map(o => [o.model, o]))
+const sig = R.sig
+const signed = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2)
+const hourLabel = (h: number) => `${String(h).padStart(2, '0')}:00`
+
+// the cold-snap week: x = hours since the first hour shown
+const wk = R.week
+const wx = wk.t.map((_, i) => i)
+const wTicks = wk.t.map((t, i) => ({ t, i })).filter(o => o.t.endsWith('T00:00'))
+  .map(o => ({ at: o.i, label: new Date(o.t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) }))
+const wHover = wk.t.map(t => new Date(t).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric' }))
+
+const A = R.alerts
+const pos = A.pjm_operator.TP + A.pjm_operator.FN
+---
+
+<Site title="Forecasting tomorrow's electricity demand"
+  description="Can a forecast built from public data match PJM's own day-ahead electricity demand forecast?">
+  <article class="narrow">
+    <header class="article-head">
+      <h1>Forecasting tomorrow's electricity demand</h1>
+      <p class="subtitle">or, can a forecast built from public data match the grid operator's own?</p>
+      <p class="meta">Results built {fmtDate(R.built)} · <a href="https://github.com/vajralakushal/grid-forecast">source on GitHub</a></p>
+    </header>
+
+    <div class="prose">
+      <p>
+        Every morning at 10:00 Eastern, PJM, the grid operator for 13 states and Washington, D.C., forecasts electricity
+        demand for each hour of the next day. Power plants are scheduled from that forecast. I built my own forecasts
+        from public data: hourly demand from the U.S. Energy Information Administration (EIA) and weather forecasts from
+        Open-Meteo. I then replayed every day from {fmtDate(R.period.first)} to {fmtDate(R.period.last)} as if each one
+        were live, and scored them against PJM's forecast on the same {R.period.hours.toLocaleString()} hours.
+      </p>
+    </div>
+
+    <div class="stats">
+      <div><span class="big">{ov.pjm_operator.mape}%</span><span class="label">PJM's forecast</span></div>
+      <div><span class="big">{ov.timesfm3.mape}%</span><span class="label">TimesFM 3, my best model</span></div>
+      <div><span class="big">{ov.lgbm.mape}%</span><span class="label">LightGBM, trained here</span></div>
+    </div>
+    <p class="statnote">Average miss as a share of actual demand (mean absolute percentage error, MAPE), {R.period.days} days.</p>
+
+    <div class="prose">
+      <h2>A tie overall, split by season</h2>
+      <p>
+        The best model is TimesFM 3, a pretrained time-series model from Google that I used as-is, without fine-tuning
+        it on PJM data. I gave it the past 341 days of demand plus weather forecasts made about two days ahead.
+        Its error per day differs from PJM's by {signed(sig.all.diff)} points on average (95% interval
+        {signed(sig.all.lo)} to {signed(sig.all.hi)}, p = {sig.all.p}), so overall the two are tied.
+      </p>
+      <p>
+        The tie hides a seasonal split. In summer (June to August) TimesFM 3 misses by {sig.summer.timesfm3}% against
+        PJM's {sig.summer.pjm}% (p = {sig.summer.p}). In winter (December to February) PJM is better, {sig.winter.pjm}%
+        against {sig.winter.timesfm3}% (p = {sig.winter.p}). Summer demand follows afternoon heat, which the weather
+        forecast captures. Winter has holidays and cold snaps, which my models handle worse.
+      </p>
+      <p>
+        Given more weather variables and holiday types, TimesFM 3 scores {ov.timesfm3_full.mape}%, lower than PJM's
+        {ov.pjm_operator.mape}% (daily difference {signed(R.sig_full.diff)} points, 95% interval
+        {signed(R.sig_full.lo)} to {signed(R.sig_full.hi)}, p = {R.sig_full.p}). I designed that version after seeing
+        where the first one failed, on these same days, so I treat the win as provisional until it holds on new data.
+      </p>
+    </div>
+
+    <LineChart
+      x={R.by_month.x}
+      xTicks={R.by_month.x.map(m => ({ at: m, label: MON[m - 1] }))}
+      hoverLabels={MON}
+      series={[
+        { key: 'pjm', label: "PJM's forecast", values: R.by_month.series.pjm_operator, style: 'solid' },
+        { key: 'tfm', label: 'TimesFM 3', values: R.by_month.series.timesfm3, style: 'dash' },
+        { key: 'lgbm', label: 'LightGBM', values: R.by_month.series.lgbm, style: 'dot' },
+      ]}
+      yLabel="MAPE (%)" unit="%" decimals={2} yMin={0}
+      caption={`Average miss by calendar month, ${R.period.first.slice(0, 4)}–${R.period.last.slice(0, 4)} combined.`}
+    />
+
+    <div class="prose">
+      <h2>The January 2025 cold snap</h2>
+      <p>
+        Cold snaps are the hardest days to forecast, and misses on them cost the most. Over January 20–22, 2025,
+        demand peaked at {wk.peak.actual} GW. The highest forecasts over those days were {wk.peak.timesfm3} GW from
+        TimesFM 3 and {wk.peak.pjm_operator} GW from PJM. LightGBM's highest was {wk.peak.lgbm} GW: tree models cannot predict past the coldest day they trained on, and its
+        training data held only one day that cold.
+      </p>
+    </div>
+
+    <LineChart
+      x={wx} xTicks={wTicks} hoverLabels={wHover}
+      series={[
+        { key: 'act', label: 'Actual demand', values: wk.actual, style: 'actual' },
+        { key: 'pjm', label: "PJM's forecast", values: wk.pjm_operator, style: 'solid' },
+        { key: 'tfm', label: 'TimesFM 3', values: wk.timesfm3, style: 'dash' },
+        { key: 'lgbm', label: 'LightGBM', values: wk.lgbm, style: 'dot' },
+      ]}
+      yLabel="demand (GW)" unit="GW" decimals={1} endLabels={false}
+      caption="Hourly demand and day-ahead forecasts, January 18–24, 2025, Eastern time."
+    />
+
+    <div class="prose">
+      <h2>Who wins at which hour</h2>
+      <p>
+        TimesFM 3 is better overnight and in the morning. PJM is better from late morning through the evening, when
+        demand peaks. PJM also forecasts the size of the daily peak more closely: {R.peaks.pjm_operator.mape}% against
+        {R.peaks.timesfm3.mape}% for TimesFM 3.
+      </p>
+    </div>
+
+    <LineChart
+      x={R.by_hour.x}
+      xTicks={[0, 4, 8, 12, 16, 20, 23].map(h => ({ at: h, label: hourLabel(h) }))}
+      hoverLabels={R.by_hour.x.map(hourLabel)}
+      series={[
+        { key: 'pjm', label: "PJM's forecast", values: R.by_hour.series.pjm_operator, style: 'solid' },
+        { key: 'tfm', label: 'TimesFM 3', values: R.by_hour.series.timesfm3, style: 'dash' },
+        { key: 'lgbm', label: 'LightGBM', values: R.by_hour.series.lgbm, style: 'dot' },
+      ]}
+      yLabel="MAPE (%)" unit="%" decimals={2} yMin={0}
+      caption="Average miss by hour of the forecast day, Eastern time."
+    />
+
+    <div class="prose">
+      <h2>A labeling error in the public data</h2>
+      <p>
+        EIA publishes PJM's forecast, but labels each hour one hour early. Taken as published, PJM's forecast misses by
+        {ov.pjm_operator_as_published.mape}% and gets the hour of the daily peak exactly right on only
+        {R.peaks.pjm_operator_as_published.exact}% of days. Shifted one hour, it misses by {ov.pjm_operator.mape}% and
+        gets the peak hour right on {R.peaks.pjm_operator.exact}% of days. Every comparison here uses the shifted
+        version, which is the harder benchmark to beat.
+      </p>
+
+      <h2>Calling high-load days</h2>
+      <p>
+        Many users of a forecast only need a yes or no: will tomorrow be a high-load day? I counted a day as high-load
+        when its peak reached the top 10% of daily peaks over the previous year, using only data available when the
+        forecast is made. {pos} of {A.pjm_operator.days} days qualified. Each forecast raises an alert when its forecast
+        peak reaches that threshold.
+      </p>
+    </div>
+
+    <table class="cm">
+      <thead>
+        <tr><th></th><th>caught</th><th>missed</th><th>false alarms</th><th>ROC AUC</th><th>PR AUC</th></tr>
+      </thead>
+      <tbody>
+        {[['pjm_operator', "PJM's forecast"], ['timesfm3', 'TimesFM 3'], ['lgbm', 'LightGBM']].map(([k, name]) => (
+          <tr><td>{name}</td><td>{A[k].TP}</td><td>{A[k].FN}</td><td>{A[k].FP}</td><td>{A[k].auc}</td><td>{A[k].ap}</td></tr>
+        ))}
+      </tbody>
+    </table>
+
+    <div class="prose">
+      <p>
+        PJM raises the fewest false alarms ({A.pjm_operator.FP}). TimesFM 3 catches the most high-load days
+        ({A.timesfm3.TP} of {pos}) at the cost of {A.timesfm3.FP} false alarms. ROC AUC (the chance a random high-load
+        day outranks a random normal day) is near 1 for all three, because most days are mild and easy to call.
+        PR AUC ignores those easy days, so it separates the forecasts more.
+      </p>
+
+      <h2>How the test works</h2>
+      <ul>
+        <li>Each forecast is made at 10:00 Eastern the day before, for all 24 hours of the next day, as PJM's is.</li>
+        <li>Models see demand only up to 08:00 that morning, since meters report with a delay.</li>
+        <li>Weather comes only from forecasts made about two days ahead, never from the weather that actually happened.</li>
+        <li>Trained models only ever train on data from before each forecast. Trained on everything, LightGBM scores 1.36%: far better than it would do live.</li>
+        <li>PJM's forecast is the benchmark and never an input.</li>
+        <li>The comparison between two forecasts uses one number per day, because a day's 24 hours share one weather forecast and miss together.</li>
+      </ul>
+    </div>
+
+    <table class="cm all">
+      <thead><tr><th>forecast</th><th>kind</th><th>MAPE</th><th>bias</th><th>in 80% range</th></tr></thead>
+      <tbody>
+        {R.overall.map(o => (
+          <tr><td>{o.label}</td><td class="q">{o.kind}</td><td>{o.mape}%</td><td>{signed(o.bias)}%</td><td>{o.cover80 == null ? '–' : `${o.cover80}%`}</td></tr>
+        ))}
+      </tbody>
+    </table>
+    <p class="statnote">Bias: average signed miss; positive means the forecast runs low. In 80% range: share of hours where
+      demand fell inside the model's 80% forecast range (a calibrated model scores 80%). PJM publishes no range.</p>
+
+    <div class="prose">
+      <h2>What's next</h2>
+      <p>
+        Every number above comes from replaying the past, and I made choices along the way after seeing results on the
+        same days. The clean test is a live one. Since December 2026, a scheduled job makes the next day's forecast
+        every morning before 10:00 and commits it to the
+        <a href="https://github.com/vajralakushal/grid-forecast/tree/forecasts">forecasts branch</a> before the actual
+        demand is known, so the timestamps show each forecast came first. It starts with LightGBM and ridge
+        regression; TimesFM 3 joins once the job can download its model weights. This page will show those forecasts
+        next to PJM's as they are scored.
+      </p>
+    </div>
+  </article>
+</Site>
+
+<style>
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:clamp(28px,4vw,40px);
+    border-top:1px solid var(--tint);border-bottom:1px solid var(--tint);padding:22px 0}
+  .stats div{display:flex;flex-direction:column;gap:4px}
+  .big{font-family:var(--display);font-size:clamp(30px,4vw,40px);font-weight:500;
+    font-variant-numeric:tabular-nums;line-height:1.1}
+  .statnote{font-size:14px;color:var(--quiet);margin-top:10px;line-height:1.55}
+  .cm{border-collapse:collapse;width:100%;margin:1.6em 0 .4em;font-size:15px;font-variant-numeric:tabular-nums}
+  .cm th{font-weight:400;color:var(--quiet);text-align:right;padding:6px 8px;border-bottom:1px solid var(--ink)}
+  .cm td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--tint)}
+  .cm th:first-child,.cm td:first-child{text-align:left;padding-left:0}
+  .cm .q{color:var(--quiet);text-align:left}
+  .all th:nth-child(2){text-align:left}
+  @media (max-width:560px){ .stats{grid-template-columns:1fr} .all .q,.all th:nth-child(2){display:none} }
+</style>

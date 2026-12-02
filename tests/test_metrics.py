@@ -53,3 +53,50 @@ def test_spa_finds_a_real_winner_among_noise():
     winner = noise.assign(good=rng.normal(0.25, 1, 500))
     r = spa_test(winner, reps=1000)
     assert r["p_consistent"] < 0.01 and r["best_model"] == "good"
+
+
+def test_roc_auc_matches_brute_force_and_handles_ties():
+    from gridfc.metrics import roc_auc, roc_curve_points
+    rng = np.random.default_rng(2)
+    y = rng.random(200) < 0.2
+    s = np.round(rng.normal(y * 1.0, 1), 1)  # rounding makes ties
+    pos, neg = s[y], s[~y]
+    brute = ((pos[:, None] > neg).sum() + 0.5 * (pos[:, None] == neg).sum()) / (len(pos) * len(neg))
+    assert np.isclose(roc_auc(y, s), brute)
+    fpr, tpr = roc_curve_points(y, s)
+    assert fpr[0] == tpr[0] == 0 and fpr[-1] == tpr[-1] == 1
+    assert np.isclose(np.trapezoid(tpr, fpr), brute)  # trapezoids give the same area
+    assert roc_auc(y, y.astype(float)) == 1.0
+
+
+def test_confusion_counts():
+    from gridfc.metrics import confusion
+    c = confusion([1, 1, 0, 0, 0], [1, 0, 1, 0, 0])
+    assert (c["TP"], c["FN"], c["FP"], c["TN"]) == (1, 1, 1, 2)
+    assert c["recall"] == 0.5 and c["precision"] == 0.5 and np.isclose(c["false_alarm_rate"], 1 / 3)
+
+
+def test_high_load_threshold_uses_only_days_before_d_minus_1():
+    """The threshold for day D must not move when days D-1 and D change."""
+    from gridfc.metrics import high_load_threshold
+    t = pd.date_range("2024-01-01 05:00", periods=24 * 400, freq="h", tz="UTC")
+    rng = np.random.default_rng(3)
+    dem = pd.Series(rng.normal(100, 10, len(t)), index=t)
+    tz = "America/New_York"
+    thr = high_load_threshold(dem, tz, window=30, min_days=30)
+    d = pd.Timestamp("2024-06-01")
+    bumped = dem.copy()
+    lt = pd.DatetimeIndex(t).tz_convert(tz).tz_localize(None).normalize()
+    bumped[np.asarray(lt >= d - pd.Timedelta(days=1))] += 1000  # D-1 onward spikes
+    assert high_load_threshold(bumped, tz, window=30, min_days=30)[d] == thr[d]
+    prev = dem.groupby(lt).max().loc[d - pd.Timedelta(days=31): d - pd.Timedelta(days=2)]
+    assert np.isclose(thr[d], prev.quantile(0.9))
+
+
+def test_average_precision_matches_sklearn():
+    from sklearn.metrics import average_precision_score
+    from gridfc.metrics import average_precision
+    rng = np.random.default_rng(4)
+    y = rng.random(300) < 0.1
+    s = np.round(rng.normal(y * 1.5, 1), 1)
+    assert np.isclose(average_precision(y, s), average_precision_score(y, s))

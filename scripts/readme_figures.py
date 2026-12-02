@@ -27,6 +27,7 @@ LABEL = {"pjm_operator": "PJM's own forecast", "timesfm3": "TimesFM 3 (zero-shot
 
 def load(models):
     res = pd.concat([pd.read_parquet(harness.OUT / f"{m}.parquet") for m in models])
+    res = res.drop_duplicates(["model", "issue_time", "target_time"])  # pre-DST-fix files
     res = res.dropna(subset=["y", "mean"])
     frame = harness.load_frame()
     has_wx = frame["wx_fcst_d2_temperature_2m"].notna()

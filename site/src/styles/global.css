@@ -1,0 +1,92 @@
+/* kushalvajrala.com
+   Literata for everything; JetBrains Mono only inside code.
+   Pure black ink on paper; night mode inverts the whole page. */
+@import './fonts.css';
+
+:root{
+  --paper:#ffffff;
+  --ink:#141414;
+  --quiet:#6f6f6f;  /* secondary text */
+  --tint:#efefec;   /* code backgrounds, form underlines, table rules */
+  --display:'Literata',Georgia,serif;
+  --body:'Literata',Georgia,serif;
+  --mono:'JetBrains Mono',ui-monospace,Menlo,monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+html.night{filter:invert(1)}
+html.night img{filter:invert(1)} /* photographs stay true at night */
+body{background:var(--paper);color:var(--ink);font-family:var(--body);
+  -webkit-font-smoothing:antialiased;overflow-x:hidden;min-height:100vh;
+  display:flex;flex-direction:column}
+main{flex:1}
+a{color:inherit}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
+  outline:1.5px solid var(--ink);outline-offset:3px}
+canvas{display:block}
+
+.col{max-width:1100px;margin:0 auto;padding:0 24px}
+.narrow{max-width:680px;margin:0 auto;padding:0 24px}
+.label{font-size:15px;color:var(--quiet)}
+.subtitle{margin-top:10px;font-size:17px;color:var(--quiet)}
+.btn{display:inline-block;font-family:var(--body);font-size:15px;
+  border:1px solid var(--ink);background:none;color:var(--ink);
+  padding:8px 20px;cursor:pointer;text-decoration:none}
+.btn:hover{background:var(--ink);color:var(--paper)}
+
+/* ---- nav ---- */
+.nav{display:flex;justify-content:space-between;align-items:center;gap:16px;
+  flex-wrap:wrap;padding-top:12px}
+.site{font-family:var(--display);font-weight:500;font-size:19px;text-decoration:none;
+  display:flex;align-items:center;gap:10px}
+.links{display:flex;gap:22px;align-items:baseline;font-size:15.5px}
+.links a{text-decoration:none;color:var(--quiet)}
+.links a:hover,.links a.active{color:var(--ink)}
+.night-toggle{border:0;background:none;font:inherit;color:var(--quiet);cursor:pointer}
+.night-toggle:hover{color:var(--ink)}
+
+/* ---- footer ---- */
+.seal{display:flex;justify-content:center;margin:70px 0 18px}
+.foot-line{display:flex;justify-content:space-between;gap:16px;padding:14px 4px 34px;
+  font-size:14px;color:var(--quiet)}
+.foot-line a{color:var(--quiet);text-decoration:none}
+
+/* ---- article prose (monastic: text, seal, images, math) ---- */
+.article-head{padding-top:clamp(40px,7vw,72px)}
+.article-head h1{font-family:var(--display);font-weight:500;
+  font-size:clamp(34px,4.6vw,48px);line-height:1.12}
+.article-head .meta{margin-top:12px;font-size:15px;color:var(--quiet)}
+.prose{margin-top:clamp(28px,4vw,44px);font-size:16.5px;line-height:1.75}
+.prose p{margin:1.1em 0}
+.prose h2,.prose h3,.prose h4{font-family:var(--display);font-weight:500;line-height:1.25;
+  margin:1.8em 0 .6em}
+.prose h2{font-size:25px}
+.prose h3{font-size:20px}
+.prose a{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+.prose em{font-style:italic}
+.prose img{max-width:100%;height:auto;display:block;margin:1.6em auto}
+.prose blockquote{border-left:2px solid var(--tint);padding-left:1.2em;margin:1.4em 0;
+  color:var(--quiet)}
+.prose ul,.prose ol{padding-left:1.4em;margin:1.1em 0}
+.prose hr{border:0;border-top:1px solid var(--tint);margin:2.2em 0}
+.prose code{font-family:var(--mono);font-size:.82em;background:var(--tint);
+  padding:.15em .35em}
+.prose pre{background:var(--tint);padding:16px 20px;overflow-x:auto;
+  margin:1.5em 0;font-size:12.5px;line-height:1.75}
+.prose pre code{background:none;padding:0;font-size:inherit}
+.prose table{border-collapse:collapse;margin:1.5em 0;font-size:.92em}
+.prose th,.prose td{border:1px solid var(--tint);padding:.4em .8em}
+/* math: KaTeX display blocks scroll, never overflow */
+.prose .katex-display{overflow-x:auto;padding:4px 0;margin:1.5em 0}
+
+/* ---- post lists ---- */
+.post-row{display:flex;justify-content:space-between;align-items:baseline;gap:18px;
+  padding:10px 0;text-decoration:none}
+.post-row .t{font-size:18px;font-weight:500}
+.post-row .d{font-size:14.5px;color:var(--quiet);white-space:nowrap;
+  font-variant-numeric:tabular-nums}
+.post-row:hover .t{text-decoration:underline;text-underline-offset:3px;
+  text-decoration-thickness:1px}
+
+.spacer-lg{height:clamp(56px,9vw,110px)}
+.spacer-md{height:clamp(36px,6vw,64px)}

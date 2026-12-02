@@ -118,14 +118,22 @@ def actual_weather_history(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def issue_times(start: str, end: str) -> list[pd.Timestamp]:
-    days = pd.date_range(start, end, freq="D", tz=TZ_PJM)
-    return [(d - pd.Timedelta(days=1)).replace(hour=ISSUE_HOUR_LOCAL).tz_convert("UTC")
-            for d in days]
+    """10:00 Eastern on the calendar day before each target day.
+
+    Works on wall-clock dates, then attaches the time zone: subtracting 24 absolute
+    hours from a local midnight lands on the wrong day across a DST change.
+    """
+    days = pd.date_range(start, end, freq="D")  # naive calendar dates
+    issues = days - pd.Timedelta(days=1) + pd.Timedelta(hours=ISSUE_HOUR_LOCAL)
+    return list(issues.tz_localize(TZ_PJM).tz_convert("UTC"))
 
 
 def target_hours(issue: pd.Timestamp) -> pd.DatetimeIndex:
-    day = (issue.tz_convert(TZ_PJM) + pd.Timedelta(days=1)).normalize()
-    return pd.date_range(day, periods=24, freq="h").tz_convert("UTC")
+    """Every hour of local day D: 24 hours, 23 on spring-forward day, 25 on fall-back day."""
+    day = issue.tz_convert(TZ_PJM).tz_localize(None).normalize() + pd.Timedelta(days=1)
+    start = day.tz_localize(TZ_PJM)
+    end = (day + pd.Timedelta(days=1)).tz_localize(TZ_PJM)
+    return pd.date_range(start, end, freq="h", inclusive="left").tz_convert("UTC")
 
 
 def run_backtest(model, frame: pd.DataFrame, start: str, end: str,
