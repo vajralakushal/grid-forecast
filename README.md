@@ -17,7 +17,7 @@ A pretrained time-series model, **Google's TimesFM 3.0, used zero-shot** (not fi
 | Copy last week (baseline) | 8.58% | 9.22% | 80.4% |
 
 - **`timesfm3` ties PJM overall.** The 95% interval for its daily MAPE minus PJM's is −0.26 to +0.10 points (Diebold–Mariano p = 0.43). It is better in summer (June–August, by 0.62 points a day, p = 0.001) and worse in winter (December–February, by 0.37 points, p = 0.051).
-- **`timesfm3_full` beats PJM by 0.20 points a day** (95% interval −0.38 to −0.04, p = 0.022). Hansen's SPA test, which corrects for picking the best of 13 models, gives p = 0.016, but its conservative bound is 0.075. SPA does not correct for the inputs we tried before settling on `timesfm3_full`, so a live test on this winter is the real check.
+- **`timesfm3_full` beats PJM by 0.20 points a day** (95% interval −0.38 to −0.04, p = 0.022). Hansen's SPA test, which corrects for picking the best of 13 models, gives p = 0.016, but its conservative bound is 0.075. SPA does not correct for the inputs we tried before settling on `timesfm3_full`, so a live test is the real check. TimesFM joins the live job (below) once it can download the model weights.
 - **PJM forecasts the daily peak better**, at 1.87% error vs. 2.72% for `timesfm3_full`, and wins on holidays (2.72% vs. 3.87%).
 - **No sign of training-data leakage:** on the 70 days after TimesFM 3's release, which cannot be in its training data, `timesfm3_full` scores 1.82% vs. PJM's 2.26%. On the same window a year earlier (Sep 1 to Nov 10, 2025), it tied PJM (2.11% vs. 2.12%), so its edge grew after the release instead of shrinking.
 

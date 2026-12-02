@@ -46,7 +46,7 @@ Newest at the bottom. Plain language.
 
 - New models, all through the harness: `linear` (ridge per hour on degree-hours), `lgbm_linear` (linear leaves), `mstl`, `prophet`, and two pretrained models used zero-shot, Chronos-2 and TimesFM 3.0 (each with and without weather inputs). Harness option `future_from_cutoff` gives sequence models d2 weather for the 15 hours between the 08:00 cutoff and day D (all issued before 10:00, so honest). Metrics score 80% coverage even when q05/q95 are missing (TimesFM has deciles only). `backtest --no-benchmark` for parallel runs.
 - Results, 16,207 hours, 2025-01-01 to 2026-11-10 (hours with a weather forecast):
-  - `timesfm3` 2.47% MAPE vs PJM 2.54%: first model to beat PJM overall, without training on PJM data. 80% coverage 82.4%. After its Aug 2026 release (Sep 1-Nov 10, 1,677 h): 1.89% vs PJM 2.26%, so not explained by leakage, but that's 70 autumn days.
+  - `timesfm3` 2.47% MAPE vs PJM 2.54%: first model to beat PJM overall, without training on PJM data (later found to be a statistical tie; see the next entry). 80% coverage 82.4%. After its Aug 2026 release (Sep 1-Nov 10, 1,677 h): 1.89% vs PJM 2.26%, so not explained by leakage, but that's 70 autumn days.
   - `chronos2` 3.08%, `lgbm_linear` 2.93%, `lgbm` 2.94%, `linear` 3.25%, `prophet` 5.87%, `mstl` 6.14%. Without weather the pretrained models score 4.82-4.89%.
   - Winter: PJM 2.38%, `timesfm3` 2.75%, `chronos2` 2.83%, `lgbm` 3.54%. Days below -5 C: PJM 2.34%, `chronos2` 2.50%, `timesfm3` 2.81%, `linear` 3.98%. Extrapolating in temperature (`linear`, `lgbm_linear`) did not fix cold days; the pretrained models did. Jan 20-22, 2025 peak 144.4 GW: `timesfm3` 142.6, PJM 139.3, `lgbm` 122.3.
   - By hour: `timesfm3` wins overnight (1.8% vs PJM up to 3.9%), PJM wins every hour 11:00-23:00.
@@ -90,3 +90,8 @@ Newest at the bottom. Plain language.
 - `.github/workflows/live-forecast.yml`: 13:05 UTC daily, caches `data/raw`, commits `forecasts/` to a `forecasts` branch, scores past days. Pretrained models are left out until the HuggingFace token is sorted.
 - First live run (Dec 2, 14:30 ET, so marked late): forecast for Dec 3 from `lgbm`, `linear`, `weekly_naive`, peak 100.5 / 103.5 / 99.9 GW. Open-Meteo returns 2-day-ahead values for all 24 hours of tomorrow, as `fetch_weather --live` assumed. Demand was published through 13:00 ET, so the cutoff was the full issue - 2 h. EIA's subregion download was very slow (over 15 minutes for one year); the workflow now downloads subregions only when the cache lacks them, since they only set the weather weights.
 - Repo cleanup for the public version: one report, `docs/report.pdf` (Parts 1 and 2 joined, 41 pages); `CLAUDE.md`, `forecasts/` (own branch), and `site/public/` (kushalvajrala.com's fonts and scripts) are now gitignored. Report fixes: p-values below 0.001 print as "< 0.001" instead of 0.000, the tests table no longer overlaps, and the combination CIs show 3 decimals.
+
+## Dec 2, 2026 (later): honest framing pass
+
+- Checked every "beats PJM" claim for a caveat. The results page already had one. Added: README and report now say the live test is the clean check and that TimesFM joins the live job once it can download its weights (it runs `lgbm`, `linear`, `weekly_naive` today); the report's summary bullet on combining models now says the model list was picked after seeing results; the Nov 15 "first model to beat PJM" line points to the later tie.
+- Rebuilt both report parts and joined them into `docs/report.pdf` with Ghostscript.
