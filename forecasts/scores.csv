@@ -1,0 +1,5 @@
+target_date,model,on_time,hours,mape
+2026-12-05,lgbm,False,24,1.545
+2026-12-05,linear,False,24,3.02
+2026-12-05,weekly_naive,False,24,3.475
+2026-12-05,pjm_operator,False,24,3.111
