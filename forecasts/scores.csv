@@ -15,3 +15,11 @@ target_date,model,on_time,hours,mape
 2026-12-08,linear,False,24,3.672
 2026-12-08,weekly_naive,False,24,1.301
 2026-12-08,pjm_operator,False,24,2.899
+2026-12-09,lgbm,False,24,4.24
+2026-12-09,linear,False,24,1.616
+2026-12-09,weekly_naive,False,24,1.728
+2026-12-09,pjm_operator,False,24,1.382
+2026-12-10,lgbm,False,24,2.977
+2026-12-10,linear,False,24,1.043
+2026-12-10,weekly_naive,False,24,3.071
+2026-12-10,pjm_operator,False,24,1.043
