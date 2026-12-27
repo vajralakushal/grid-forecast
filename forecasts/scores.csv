@@ -75,3 +75,7 @@ target_date,model,on_time,hours,mape
 2026-12-25,linear,False,24,1.296
 2026-12-25,weekly_naive,False,24,11.962
 2026-12-25,pjm_operator,False,24,1.974
+2026-12-26,lgbm,False,24,3.913
+2026-12-26,linear,False,24,6.341
+2026-12-26,weekly_naive,False,24,6.592
+2026-12-26,pjm_operator,False,24,1.242
